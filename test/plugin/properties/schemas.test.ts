@@ -24,7 +24,7 @@ describe("Marker schema validator", () => {
 		expect(validator(1)).toEqual(false);
 		expect(validator(() => {})).toEqual(false);
 		expect(validator({})).toEqual(false);
-		expect(validator({ coordinates: "-1, 1" })).toEqual(false);
+		expect(validator({ coordinates: "abc, 1" })).toEqual(false);
 		expect(validator({ coordinates: "1, 1", mapName: 1 })).toEqual(false);
 		expect(validator({ coordinates: "1, 1", icon: "iconic_a" })).toEqual(false);
 		expect(validator({ coordinates: "1, 1", colour: "#badcode" })).toEqual(false);

@@ -27,7 +27,7 @@ export function parseCoordinates(coordinates: Coordinates): LatLngTuple {
 	const parsedCoordinates = coordinates
 		.replace(/\s/g, "")
 		.split(",")
-		.map((coordinate) => parseInt(coordinate));
+		.map((coordinate) => parseFloat(coordinate));
 
 	if (!isLatLngTuple(parsedCoordinates)) {
 		throw new Error("Coordinates not properly validated");

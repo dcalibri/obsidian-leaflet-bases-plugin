@@ -33,7 +33,9 @@ class LeafletMapView extends BasesView {
 
 		const containerEl = parentEl.createDiv("bases-leaflet-map-container");
 
-		this.mapManager = new MapManager(plugin, containerEl);
+		const initialOsmMode = !!this.config?.get(C.view.obsidianIdentifiers.osmMode);
+
+		this.mapManager = new MapManager(plugin, containerEl, { osmMode: initialOsmMode });
 		this.markerManager = new MarkerManager(
 			this.app,
 			this.mapManager.leafletMap,
@@ -51,7 +53,9 @@ class LeafletMapView extends BasesView {
 	}
 
 	private async updateData(): Promise<void> {
-		void this.updateMapSettings();
+		// Markers must render after the map has a center/zoom or getBounds() returns
+		// garbage and the world-copy offset computation collapses to a single copy.
+		await this.updateMapSettings();
 		this.markerManager.updateMarkers(this.data);
 	}
 
@@ -68,6 +72,9 @@ class LeafletMapView extends BasesView {
 			zoomDelta: this.config.get(C.view.obsidianIdentifiers.zoomDelta),
 			scale: this.config.get(C.view.obsidianIdentifiers.scale),
 			unit: this.config.get(C.view.obsidianIdentifiers.unit),
+			osmMode: this.config.get(C.view.obsidianIdentifiers.osmMode),
+			osmTileUrl: this.config.get(C.view.obsidianIdentifiers.osmTileUrl),
+			startCoordinate: this.config.get(C.view.obsidianIdentifiers.startCoordinate),
 		};
 
 		// Obsidian view options doesn't have a text based number input and type slider is impractical
@@ -79,7 +86,7 @@ class LeafletMapView extends BasesView {
 		const minZoom = settings.minZoom ?? C.map.default.minZoom;
 		const maxZoom = Math.max(settings.maxZoom ?? C.map.default.maxZoom, minZoom);
 
-		this.markerManager.updateSettings(settings.name, minZoom);
+		this.markerManager.updateSettings(settings.name, minZoom, !!settings.osmMode);
 		await this.mapManager.updateSettings({
 			...settings,
 			height: settings.height ?? C.map.default.height,
@@ -89,6 +96,11 @@ class LeafletMapView extends BasesView {
 			zoomDelta: settings.zoomDelta ?? C.map.default.zoomDelta,
 			scale: settings.scale ?? C.map.default.scale,
 			unit: settings.unit ?? C.map.default.unit,
+			osmMode: settings.osmMode,
+			osmTileUrl: settings.osmTileUrl,
+			startCoordinate: typeof settings.startCoordinate === "string"
+				? settings.startCoordinate
+				: undefined,
 		});
 	}
 
@@ -162,6 +174,30 @@ class LeafletMapView extends BasesView {
 						type: "text",
 						key: C.view.obsidianIdentifiers.unit,
 						placeholder: t("view.options.measure.unit.placeholder"),
+					},
+				],
+			},
+			{
+				displayName: t("view.options.osm.header"),
+				type: "group",
+				items: [
+					{
+						displayName: t("view.options.osm.mode.title"),
+						type: "toggle",
+						key: C.view.obsidianIdentifiers.osmMode,
+						default: false,
+					},
+					{
+						displayName: t("view.options.osm.tileUrl.title"),
+						type: "text",
+						key: C.view.obsidianIdentifiers.osmTileUrl,
+						placeholder: t("view.options.osm.tileUrl.placeholder"),
+					},
+					{
+						displayName: t("view.options.osm.startCoordinate.title"),
+						type: "text",
+						key: C.view.obsidianIdentifiers.startCoordinate,
+						placeholder: "0.00000, 0.00000",
 					},
 				],
 			},

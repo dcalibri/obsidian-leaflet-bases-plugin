@@ -18,6 +18,7 @@ export class BasesLeafletViewSettingsTab extends PluginSettingTab {
 	override display(): void {
 		this.containerEl.empty();
 		this.addToolsGroup();
+		this.addOsmGroup();
 		this.addIconsGroup();
 	}
 
@@ -42,6 +43,41 @@ export class BasesLeafletViewSettingsTab extends PluginSettingTab {
 						toggle.setValue(this.manager.settings.enableCopyTool).onChange(async (value) => {
 							await this.manager.updateSettings({ enableCopyTool: value });
 						}),
+					);
+			});
+	}
+
+	private addOsmGroup(): void {
+		new SettingGroup(this.containerEl)
+			.setHeading(t("settings.osm.title"))
+			.addSetting((setting) => {
+				setting
+					.setName(t("settings.osm.defaultUrl.title"))
+					.setDesc(t("settings.osm.defaultUrl.description"))
+					.addText((text) =>
+						text
+							.setPlaceholder(t("settings.osm.defaultUrl.placeholder"))
+							.setValue(this.manager.settings.defaultOsm)
+							.onChange(async (value) => {
+								await this.manager.updateSettings({ defaultOsm: value });
+							}),
+					);
+			})
+			.addSetting((setting) => {
+				setting
+					.setName(t("settings.osm.tileTheme.title"))
+					.setDesc(t("settings.osm.tileTheme.description"))
+					.addDropdown((dropdown) =>
+						dropdown
+							.addOption("auto", t("settings.osm.tileTheme.options.auto"))
+							.addOption("light", t("settings.osm.tileTheme.options.light"))
+							.addOption("dark", t("settings.osm.tileTheme.options.dark"))
+							.setValue(this.manager.settings.tileTheme)
+							.onChange(async (value) => {
+								await this.manager.updateSettings({
+									tileTheme: value as "auto" | "light" | "dark",
+								});
+							}),
 					);
 			});
 	}

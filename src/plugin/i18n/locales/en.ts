@@ -13,6 +13,25 @@ export default {
 				description: "Enable tool that allows you to copy coordinated to your clipboard",
 			},
 		},
+		osm: {
+			title: "OSM tile layer",
+			defaultUrl: {
+				title: "Default tile URL",
+				description:
+					"Default tile URL used when a view has OSM mode enabled but no osmTileUrl set. Leave empty to use the CARTO theme fallback.",
+				placeholder: "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png",
+			},
+			tileTheme: {
+				title: "Tile theme",
+				description:
+					"Which CARTO theme to use when no custom URL is set. Auto follows the active Obsidian theme.",
+				options: {
+					auto: "Auto",
+					light: "Light",
+					dark: "Dark",
+				},
+			},
+		},
 		icons: {
 			title: "Additional icon sets",
 			add: {
@@ -53,6 +72,20 @@ export default {
 					title: "Unit",
 					placeholder: "Unit of measurement",
 				},
+			},
+			osm: {
+				header: "OSM tiles",
+				mode: {
+					title: "Use OSM",
+					description: "Render geographic OSM tiles instead of the image overlay",
+				},
+				tileUrl: {
+					title: "Tile URL",
+					placeholder: "Leave empty to use plugin default",
+				},
+				startCoordinate: {
+        			title: "Start coordinate",
+    			},
 			},
 		},
 	},
@@ -116,6 +149,20 @@ export default {
 				notice: {
 					success: "Coordinates copied to clipboard",
 					failure: "Failed copying coordinates to clipboard",
+				},
+			},
+			captureView: {
+				label: "Capture start view",
+				notice: {
+					success: "Start view coordinates copied to clipboard",
+					failure: "Failed copying start view coordinates to clipboard",
+				},
+			},
+			captureZoom: {
+				label: "Capture current zoom",
+				notice: {
+					success: "Current zoom copied to clipboard",
+					failure: "Failed copying current zoom to clipboard",
 				},
 			},
 		},

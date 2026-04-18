@@ -19,4 +19,8 @@ export const mapSchema: Schema<keyof MapObject> = {
 	zoomDelta: { validator: Validator.positiveNumber },
 	scale: { validator: Validator.positiveNumber },
 	unit: { validator: Validator.string },
+	osmMode: { validator: Validator.boolean },
+	osmTileUrl: { validator: Validator.string },
+	startCoordinate: { validator: Validator.string },
 };
+

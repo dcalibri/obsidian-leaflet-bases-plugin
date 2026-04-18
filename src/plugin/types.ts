@@ -18,6 +18,7 @@ export type MarkerObject = {
 	icon?: IconName;
 	colour?: Hex;
 	minZoom?: number;
+
 };
 
 export type MapObject = {
@@ -30,6 +31,9 @@ export type MapObject = {
 	zoomDelta?: number;
 	scale?: number;
 	unit?: string;
+	osmMode?: boolean;
+	osmTileUrl?: string;
+	startCoordinate?: string;
 };
 
 export type ReducedIconifyInfo = Pick<IconifyInfo, "name" | "author" | "license">;
@@ -38,8 +42,13 @@ export type IconifyJSONIconsObject = {
 	[Properties in keyof IconifyJSONIconsData]: IconifyJSONIconsData[Properties];
 } & { info?: ReducedIconifyInfo };
 
-// Set all properties of MapObject to required except name
-export type RequiredMapObject = Omit<Required<MapObject>, "name"> & { name?: string };
+// Set all properties of MapObject to required except name; osm fields stay optional
+export type RequiredMapObject = Omit<Required<MapObject>, "name" | "osmMode" | "osmTileUrl" | "startCoordinate"> & {
+	name?: string;
+	osmMode?: boolean;
+	osmTileUrl?: string;
+	startCoordinate?: string;
+};
 
 export type ValidatorFunction<T> = (value: unknown) => value is T;
 
@@ -58,6 +67,8 @@ export interface BasesLeafletViewSettings {
 	enableMeasureTool: boolean;
 	enableCopyTool: boolean;
 	iconData: IconifyJSONIconsObject[];
+	defaultOsm: string;
+	tileTheme: "auto" | "light" | "dark";
 }
 
 export enum MarkerModalMode {

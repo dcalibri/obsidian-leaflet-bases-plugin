@@ -82,6 +82,8 @@ describe("Parse coordinates function", () => {
 		expect(parseCoordinates("1, 0")).toEqual([1, 0]);
 		expect(parseCoordinates("0, 4")).toEqual([0, 4]);
 		expect(parseCoordinates("-1, -5")).toEqual([-1, -5]);
+		expect(parseCoordinates("-6.2, 106.8" as Coordinates)).toEqual([-6.2, 106.8]);
+		expect(parseCoordinates("0.5, -3.14" as Coordinates)).toEqual([0.5, -3.14]);
 	});
 
 	test("throws error on invalid string values", () => {

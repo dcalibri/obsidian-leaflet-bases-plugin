@@ -244,6 +244,9 @@ describe("Coordinates validator", () => {
 		expect(validator("1, 123")).toEqual(true);
 		expect(validator("0,0")).toEqual(true);
 		expect(validator("   0  , 1234   ")).toEqual(true);
+		expect(validator("-1, 231")).toEqual(true);
+		expect(validator("-6.2, 106.8")).toEqual(true);
+		expect(validator("0.5, -3.14")).toEqual(true);
 	});
 
 	describe("returns false on", () => {
@@ -251,7 +254,6 @@ describe("Coordinates validator", () => {
 			expect(validator("")).toEqual(false);
 			expect(validator("e, 234")).toEqual(false);
 			expect(validator("a, a")).toEqual(false);
-			expect(validator("-1, 231")).toEqual(false);
 			expect(validator(", 231")).toEqual(false);
 			expect(validator("-1,")).toEqual(false);
 			expect(validator("1, 231, 1")).toEqual(false);
