@@ -27,7 +27,6 @@ function isProperEntry(entry: unknown): entry is { [key: string]: string } {
 function parseMarkerFromEntry(entry: unknown, name: string, link: string): MarkerEntry | null {
 	if (!isProperEntry(entry)) return null;
 
-	// The POJO cast messes with number properties, repair minZoom before validation
 	const fixedPOJO = {
 		...entry,
 		minZoom: "minZoom" in entry ? parseFloat(entry.minZoom) : undefined,
@@ -44,9 +43,6 @@ function parseMarkerFromEntry(entry: unknown, name: string, link: string): Marke
 function markersFromEntry(entry: Value | null, file: TFile): MarkerEntry[] | null {
 	if (entry === null) return null;
 
-	// ListValue is not iterable and ObjectValue is burdensome
-	// Because working with nested Values is horrible, JSON cast to POJO
-	// Value converted to string is CSV, even when array, make into a proper array
 	let entryString = entry.toString();
 	if (!C.regExp.arrayString.test(entryString)) entryString = `[${entryString}]`;
 
@@ -68,12 +64,9 @@ export class MarkerManager {
 
 	private mapName: string | undefined;
 	private mapMinZoom: number = 0;
-	private osmMode: boolean = false;
 	private markerEntries: MarkerEntry[] = [];
-	// Cache Marker instances by `${entryIndex}:${offset}` so pan/zoom re-renders reuse them
-	// instead of destroying and recreating the DOM — which is what produced the blink.
-	private markerCache: Map<string, Marker> = new Map();
-	private readonly moveHandler: () => void;
+	private markerCache: Map<number, Marker> = new Map();
+	private readonly zoomHandler: () => void;
 
 	constructor(
 		private app: App,
@@ -81,13 +74,12 @@ export class MarkerManager {
 		private markerLayer: LayerGroup,
 	) {
 		this.xmlSerializer = new XMLSerializer();
-		// moveend fires after pan AND zoom, so one handler covers both viewport-driven re-renders
-		this.moveHandler = () => this.renderMarkers();
-		this.map.on("moveend", this.moveHandler);
+		this.zoomHandler = () => this.applyZoomVisibility();
+		this.map.on("zoomend", this.zoomHandler);
 	}
 
 	unload(): void {
-		this.map.off("moveend", this.moveHandler);
+		this.map.off("zoomend", this.zoomHandler);
 		this.markerLayer.clearLayers();
 		this.markerCache.clear();
 	}
@@ -97,64 +89,47 @@ export class MarkerManager {
 			.flatMap((entry) => markersFromEntry(entry.getValue("note.marker"), entry.file))
 			.filter(isNotNull)
 			.filter((entry) => entry.mapName === undefined || entry.mapName === this.mapName);
-		// Data changed — cache keys depend on entryIndex so they're now invalid.
 		this.markerLayer.clearLayers();
 		this.markerCache.clear();
 		this.renderMarkers();
 	}
 
-	updateSettings(mapName: string | undefined, mapMinZoom: number, osmMode: boolean = false) {
+	updateSettings(mapName: string | undefined, mapMinZoom: number): void {
 		this.mapName = mapName;
 		this.mapMinZoom = mapMinZoom;
-		this.osmMode = osmMode;
 	}
 
-	// Diff-based re-render: create new markers, reuse existing ones, drop stale ones.
-	// Applies minZoom visibility by adding/removing from the layer rather than destroying the
-	// marker so the DOM node stays stable across zoom events (no flash).
 	private renderMarkers(): void {
-		if (!this.mapHasView()) return;
-
-		const offsets = this.computeWorldCopyOffsets();
-		const currentZoom = this.map.getZoom();
-		const tolerance = 0.00001;
-		const neededKeys = new Set<string>();
-
 		this.markerEntries.forEach((entry, entryIndex) => {
 			const [lat, lng] = parseCoordinates(entry.coordinates);
-			const baseLng = this.osmMode ? this.normalizeLongitude(lng) : lng;
-			const markerMinZoom = entry.minZoom ?? this.mapMinZoom;
-			const visibleByZoom = currentZoom >= markerMinZoom - tolerance;
-
-			offsets.forEach((offset) => {
-				const key = `${entryIndex}:${offset}`;
-				neededKeys.add(key);
-
-				let markerItem = this.markerCache.get(key);
-				if (!markerItem) {
-					markerItem = marker([lat, baseLng + offset], {
-						icon: this.buildMarkerIcon(entry.icon, entry.colour),
-					})
-						.bindTooltip(entry.name)
-						.on("click", this.getMarkerOnClick(entry.link));
-					this.markerCache.set(key, markerItem);
-				}
-
-				const attached = this.markerLayer.hasLayer(markerItem);
-				if (visibleByZoom && !attached) this.markerLayer.addLayer(markerItem);
-				else if (!visibleByZoom && attached) this.markerLayer.removeLayer(markerItem);
-			});
+			const markerItem = marker([lat, lng], {
+				icon: this.buildMarkerIcon(entry.icon, entry.colour),
+			})
+				.bindTooltip(entry.name)
+				.on("click", this.getMarkerOnClick(entry.link));
+			this.markerCache.set(entryIndex, markerItem);
 		});
+		this.applyZoomVisibility();
+	}
 
-		this.markerCache.forEach((markerItem, key) => {
-			if (neededKeys.has(key)) return;
-			this.markerLayer.removeLayer(markerItem);
-			this.markerCache.delete(key);
+	private applyZoomVisibility(): void {
+		if (!this.mapHasView()) {
+			this.markerCache.forEach((m) => this.markerLayer.addLayer(m));
+			return;
+		}
+		const currentZoom = this.map.getZoom();
+		const tolerance = 0.00001;
+		this.markerCache.forEach((markerItem, entryIndex) => {
+			const entry = this.markerEntries[entryIndex];
+			if (!entry) return;
+			const markerMinZoom = entry.minZoom ?? this.mapMinZoom;
+			const visible = currentZoom >= markerMinZoom - tolerance;
+			const attached = this.markerLayer.hasLayer(markerItem);
+			if (visible && !attached) this.markerLayer.addLayer(markerItem);
+			else if (!visible && attached) this.markerLayer.removeLayer(markerItem);
 		});
 	}
 
-	// Leaflet throws on getBounds()/getZoom() before setView has been called; moveend also fires
-	// before the initial view is set in some flows, so guard all pre-view access here.
 	private mapHasView(): boolean {
 		try {
 			this.map.getCenter();
@@ -162,23 +137,6 @@ export class MarkerManager {
 		} catch {
 			return false;
 		}
-	}
-
-	// Folds any longitude into [-180, 180) so the offset grid stays aligned with Leaflet's
-	// canonical world even when users write lng > 180.
-	private normalizeLongitude(lng: number): number {
-		return (((lng + 180) % 360) + 360) % 360 - 180;
-	}
-
-	private computeWorldCopyOffsets(): number[] {
-		if (!this.osmMode) return [0];
-
-		const bounds = this.map.getBounds();
-		const first = Math.floor((bounds.getWest() + 180) / 360) - 1;
-		const last = Math.floor((bounds.getEast() + 180) / 360) + 1;
-		const offsets: number[] = [];
-		for (let n = first; n <= last; n++) offsets.push(n * 360);
-		return offsets;
 	}
 
 	private buildMarkerIcon(iconId: IconName | undefined, colour: string | undefined): DivIcon {

@@ -41,13 +41,14 @@ export class MapManager {
 		this.imageLoader = new ImageLoader(plugin.app);
 
 		// Map initialisation — CRS.Simple for image mode, EPSG3857 for OSM mode.
-		// worldCopyJump is intentionally off: MarkerManager places an explicit copy of every
-		// marker in each visible world copy, and Leaflet's jump would fight that by snapping
-		// markers back to the primary world.
+		// worldCopyJump snaps the view back at the ±180° seam when the user pans into an
+		// adjacent world copy, so a single marker per entry appears to exist in every copy
+		// without cloning. Image mode keeps it off.
 		this._markerLayer = layerGroup();
 		this._leafletMap = map(this.mapEl, {
-			crs: options.osmMode ? CRS.EPSG3857 : CRS.Simple,
+			crs: CRS.EPSG3857,
 			zoomSnap: C.map.default.zoomSnap,
+			worldCopyJump: !!options.osmMode,
 			layers: [this._markerLayer],
 		});
 
@@ -59,11 +60,9 @@ export class MapManager {
 			this.controls.addTo(this._leafletMap);
 		}
 
-		if (options.osmMode) {
-			this.themeChangeEventRef = plugin.app.workspace.on("css-change", () => {
-				if (this.settings?.osmMode) this.updateOsmTileLayer(this.settings);
-			});
-		}
+		this.themeChangeEventRef = plugin.app.workspace.on("css-change", () => {
+			if (this.settings?.osmMode) this.updateOsmTileLayer(this.settings);
+		});
 	}
 
 	get leafletMap(): Map {
@@ -85,20 +84,22 @@ export class MapManager {
 	}
 
 	async updateSettings(settings: RequiredMapObject): Promise<void> {
+		if (settings.osmMode) settings = this.clampOsmZoom(settings);
+
+		this.updateCss(settings);
+		this._leafletMap.invalidateSize();
+
 		if (settings.osmMode) {
-			settings = this.clampOsmZoom(settings);
 			this.updateOsmTileLayer(settings);
 		} else {
 			await this.updateImageOverlay(settings.image);
 		}
-		this.updateZoom(settings);
-		this.updateCss(settings);
 
+		this.updateZoom(settings);
 		this.controls?.updateSettings(settings);
 
-		// This cleans up all sorts of remaining data from the leaflet map and fixes issues
-		// caused by making changes to the image overlay and container size
-		this._leafletMap.invalidateSize();
+		// Delay lets the DOM finish layout before Leaflet remeasures the container.
+		setTimeout(() => this._leafletMap.invalidateSize(), 100);
 
 		this.settings = settings;
 	}
@@ -135,6 +136,17 @@ export class MapManager {
 			this.imageOverlay = undefined;
 		}
 
+		// Image mode sets maxBounds to the image extent; that restriction would stop OSM
+		// from panning/wrapping horizontally, so drop it before seeding the OSM view.
+		this._leafletMap.setMaxBounds(undefined as never);
+
+		// Seed the view BEFORE adding the tile layer so the layer computes its initial tile
+		// range from a real center/zoom rather than Leaflet's unloaded default.
+		if (isFirstTileLayer) {
+			const center = this.parseStartCoordinate(settings.startCoordinate);
+			this._leafletMap.setView(center, settings.defaultZoom);
+		}
+
 		this.osmTileLayer = createOsmTileLayer({
 			url,
 			minZoom: settings.minZoom,
@@ -142,19 +154,6 @@ export class MapManager {
 		});
 		this._leafletMap.addLayer(this.osmTileLayer);
 		this.activeTileUrl = url;
-
-		// Image mode sets maxBounds to the image extent; that restriction would stop OSM
-		// from panning/wrapping horizontally, so drop it when an OSM layer is active.
-		this._leafletMap.setMaxBounds(undefined as never);
-
-		// Leaflet's setZoom requires an existing view; seed one on first tile layer attach
-		// After
-		// After
-		if (isFirstTileLayer) {
-			const center = this.parseStartCoordinate(settings.startCoordinate);
-			this._leafletMap.setView(center, settings.defaultZoom);
-		}
-		
 	}
 	
 
@@ -190,8 +189,9 @@ export class MapManager {
 	}
 
 	private updateCss(settings: RequiredMapObject): void {
-		this.mapEl.style.height = `${settings.height.toFixed(0)}px`;
-	}
+    this.mapEl.style.height = `${settings.height.toFixed(0)}px`;
+    this.mapEl.style.width = "100%";
+}
 
 	private parseStartCoordinate(coord: string | undefined): [number, number] {
     if (!coord) return [0, 0];

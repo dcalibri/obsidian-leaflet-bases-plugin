@@ -1,4 +1,4 @@
-import { BasesAllOptions, BasesView, QueryController } from "obsidian";
+import { BasesAllOptions, BasesView, BasesViewConfig, QueryController } from "obsidian";
 import { Constants as C } from "@plugin/constants";
 import { t } from "@plugin/i18n/locale";
 import { BasesLeafletViewPlugin } from "@plugin/plugin";
@@ -16,7 +16,7 @@ export const LeafletMapViewRegistrationBuilder: ViewRegistrationBuilder = (
 		name: t("view.name"),
 		icon: C.view.icon,
 		factory: (controller, parentEl) => new LeafletMapView(controller, parentEl, plugin),
-		options: () => LeafletMapView.getViewOptions(),
+		options: (config) => LeafletMapView.getViewOptions(config),
 	},
 ];
 
@@ -33,9 +33,8 @@ class LeafletMapView extends BasesView {
 
 		const containerEl = parentEl.createDiv("bases-leaflet-map-container");
 
-		const initialOsmMode = !!this.config?.get(C.view.obsidianIdentifiers.osmMode);
-
-		this.mapManager = new MapManager(plugin, containerEl, { osmMode: initialOsmMode });
+		// Always init as OSM-capable — CRS cannot change after map init
+		this.mapManager = new MapManager(plugin, containerEl, { osmMode: true });
 		this.markerManager = new MarkerManager(
 			this.app,
 			this.mapManager.leafletMap,
@@ -86,7 +85,7 @@ class LeafletMapView extends BasesView {
 		const minZoom = settings.minZoom ?? C.map.default.minZoom;
 		const maxZoom = Math.max(settings.maxZoom ?? C.map.default.maxZoom, minZoom);
 
-		this.markerManager.updateSettings(settings.name, minZoom, !!settings.osmMode);
+		this.markerManager.updateSettings(settings.name, minZoom);
 		await this.mapManager.updateSettings({
 			...settings,
 			height: settings.height ?? C.map.default.height,
@@ -104,13 +103,15 @@ class LeafletMapView extends BasesView {
 		});
 	}
 
-	static getViewOptions(): BasesAllOptions[] {
+	static getViewOptions(config: BasesViewConfig): BasesAllOptions[] {
+		const isOsm = () => !!config.get(C.view.obsidianIdentifiers.osmMode);
 		return [
 			{
 				displayName: t("view.options.image"),
 				type: "file",
 				key: C.view.obsidianIdentifiers.image,
 				filter: (file) => (C.map.imageTypes as readonly string[]).includes(file.extension),
+				shouldHide: isOsm,
 			},
 			{
 				displayName: t("view.options.height"),
@@ -192,12 +193,14 @@ class LeafletMapView extends BasesView {
 						type: "text",
 						key: C.view.obsidianIdentifiers.osmTileUrl,
 						placeholder: t("view.options.osm.tileUrl.placeholder"),
+						shouldHide: () => !isOsm(),
 					},
 					{
 						displayName: t("view.options.osm.startCoordinate.title"),
 						type: "text",
 						key: C.view.obsidianIdentifiers.startCoordinate,
 						placeholder: "0.00000, 0.00000",
+						shouldHide: () => !isOsm(),
 					},
 				],
 			},
