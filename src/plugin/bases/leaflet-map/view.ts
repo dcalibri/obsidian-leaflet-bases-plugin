@@ -28,20 +28,35 @@ export const LeafletMapViewRegistrationBuilder: ViewRegistrationBuilder = (
 
 class LeafletMapView extends BasesView {
 	type = C.view.type;
+	private plugin: BasesLeafletViewPlugin;
+	private containerEl: HTMLElement;
 	private mapSettings: MapObject | undefined;
 
-	// Managers
-	private mapManager: MapManager;
-	private markerManager: MarkerManager;
+	// Managers — created lazily on first data update, because CRS is decided from
+	// config at map init and this.config isn't safe to read in the constructor.
+	private mapManager: MapManager | undefined;
+	private markerManager: MarkerManager | undefined;
 
 	constructor(controller: QueryController, parentEl: HTMLElement, plugin: BasesLeafletViewPlugin) {
 		super(controller);
+		this.plugin = plugin;
+		this.containerEl = parentEl.createDiv("bases-leaflet-map-container");
+	}
 
-		const containerEl = parentEl.createDiv("bases-leaflet-map-container");
+	onDataUpdated(): void {
+		void this.updateData();
+	}
 
-		// Always init as OSM-capable — CRS cannot change after map init
-		this.mapManager = new MapManager(plugin, containerEl, {
-			osmMode: true,
+	override unload(): void {
+		this.markerManager?.unload();
+		this.mapManager?.unload();
+	}
+
+	private ensureManagers(): void {
+		if (this.mapManager) return;
+		const osmMode = !!this.config.get(C.view.obsidianIdentifiers.osmMode);
+		this.mapManager = new MapManager(this.plugin, this.containerEl, {
+			osmMode,
 			setConfig: (key, value) => this.config.set(key, value),
 		});
 		this.markerManager = new MarkerManager(
@@ -51,16 +66,9 @@ class LeafletMapView extends BasesView {
 		);
 	}
 
-	onDataUpdated(): void {
-		void this.updateData();
-	}
-
-	override unload(): void {
-		this.markerManager.unload();
-		this.mapManager.unload();
-	}
-
 	private async updateData(): Promise<void> {
+		this.ensureManagers();
+		if (!this.mapManager || !this.markerManager) return;
 		// Markers must render after the map has a center/zoom or getBounds() returns
 		// garbage and the world-copy offset computation collapses to a single copy.
 		await this.updateMapSettings();
@@ -69,6 +77,7 @@ class LeafletMapView extends BasesView {
 
 	private async updateMapSettings(): Promise<void> {
 		if (this.mapSettings) return;
+		if (!this.mapManager || !this.markerManager) return;
 
 		const settings = {
 			name: this.config.get(C.view.obsidianIdentifiers.mapName),
