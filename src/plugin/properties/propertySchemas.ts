@@ -7,6 +7,7 @@ export const markerSchema: Schema<keyof MarkerObject> = {
 	icon: { validator: Validator.icon },
 	colour: { validator: Validator.colour },
 	minZoom: { validator: Validator.number },
+	maxZoom: { validator: Validator.number },
 };
 
 export const mapSchema: Schema<keyof MapObject> = {

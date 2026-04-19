@@ -1,4 +1,4 @@
-import { App, ColorComponent, DropdownComponent, Modal, Setting } from "obsidian";
+import { App, ColorComponent, DropdownComponent, Modal, Notice, Setting } from "obsidian";
 import { Constants as C } from "@plugin/constants";
 import { t } from "@plugin/i18n/locale";
 import { MarkerModalMode, MarkerObject } from "@plugin/types";
@@ -106,6 +106,12 @@ export class MarkerModal extends Modal {
 					});
 			});
 
+		const parseZoom = (value: string): number | undefined => {
+			if (value === "") return undefined;
+			const num = Number(value);
+			return Validator.number(num) ? num : undefined;
+		};
+
 		new Setting(this.contentEl)
 			.setName(t("modal.minZoom.title"))
 			.setDesc(t("modal.minZoom.description"))
@@ -113,7 +119,17 @@ export class MarkerModal extends Modal {
 				textField.inputEl.type = "number";
 				textField
 					.setValue(this.value.minZoom?.toString() ?? "")
-					.onChange((value) => (this.value.minZoom = value !== "" ? Number(value) : undefined));
+					.onChange((value) => (this.value.minZoom = parseZoom(value)));
+			});
+
+		new Setting(this.contentEl)
+			.setName(t("modal.maxZoom.title"))
+			.setDesc(t("modal.maxZoom.description"))
+			.addText((textField) => {
+				textField.inputEl.type = "number";
+				textField
+					.setValue(this.value.maxZoom?.toString() ?? "")
+					.onChange((value) => (this.value.maxZoom = parseZoom(value)));
 			});
 
 		new Setting(this.contentEl).addButton((button) => {
@@ -121,10 +137,23 @@ export class MarkerModal extends Modal {
 				.setButtonText(t(`modal.submit.${mode}`))
 				.setCta()
 				.onClick(() => {
-					if (SchemaValidator.marker(this.value)) {
-						this.close();
-						onSubmit(this.value);
+					if (!this.value.coordinates || !coordinatesValidator(this.value.coordinates)) {
+						coordinatesError.setMessage(t("modal.coordinates.error.invalid"));
+						new Notice(t("modal.coordinates.error.invalid"));
+						return;
 					}
+					if (this.value.minZoom !== undefined && !Validator.number(this.value.minZoom)) {
+						this.value.minZoom = undefined;
+					}
+					if (this.value.maxZoom !== undefined && !Validator.number(this.value.maxZoom)) {
+						this.value.maxZoom = undefined;
+					}
+					if (!SchemaValidator.marker(this.value)) {
+						new Notice(t("modal.coordinates.error.invalid"));
+						return;
+					}
+					this.close();
+					onSubmit(this.value);
 				});
 			this.setSubmitEnabledCallback((isEnabled) => {
 				button.setDisabled(!isEnabled);

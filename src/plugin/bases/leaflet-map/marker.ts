@@ -30,6 +30,7 @@ function parseMarkerFromEntry(entry: unknown, name: string, link: string): Marke
 	const fixedPOJO = {
 		...entry,
 		minZoom: "minZoom" in entry ? parseFloat(entry.minZoom) : undefined,
+		maxZoom: "maxZoom" in entry ? parseFloat(entry.maxZoom) : undefined,
 	};
 	if (!SchemaValidator.marker(fixedPOJO)) return null;
 
@@ -123,7 +124,9 @@ export class MarkerManager {
 			const entry = this.markerEntries[entryIndex];
 			if (!entry) return;
 			const markerMinZoom = entry.minZoom ?? this.mapMinZoom;
-			const visible = currentZoom >= markerMinZoom - tolerance;
+			const aboveMin = currentZoom >= markerMinZoom - tolerance;
+			const belowMax = entry.maxZoom === undefined || currentZoom <= entry.maxZoom + tolerance;
+			const visible = aboveMin && belowMax;
 			const attached = this.markerLayer.hasLayer(markerItem);
 			if (visible && !attached) this.markerLayer.addLayer(markerItem);
 			else if (!visible && attached) this.markerLayer.removeLayer(markerItem);

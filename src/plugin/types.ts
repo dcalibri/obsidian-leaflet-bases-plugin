@@ -18,7 +18,7 @@ export type MarkerObject = {
 	icon?: IconName;
 	colour?: Hex;
 	minZoom?: number;
-
+	maxZoom?: number;
 };
 
 export type MapObject = {

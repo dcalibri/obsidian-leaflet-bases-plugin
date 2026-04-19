@@ -137,6 +137,10 @@ export default {
 			title: "Minimal zoom",
 			description: "Optional. Minimal zoom from which the marker becomes visible.",
 		},
+		maxZoom: {
+			title: "Maximum zoom",
+			description: "Optional. Maximum zoom up to which the marker stays visible.",
+		},
 	},
 	map: {
 		controls: {
@@ -163,6 +167,13 @@ export default {
 				notice: {
 					success: "Current zoom copied to clipboard",
 					failure: "Failed copying current zoom to clipboard",
+				},
+			},
+			setStartView: {
+				label: "Set current view as start view",
+				notice: {
+					success: "Start view and zoom saved to view config",
+					failure: "Failed saving start view to view config",
 				},
 			},
 		},
