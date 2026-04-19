@@ -8,10 +8,12 @@ import { BasesLeafletViewPlugin } from "@plugin/plugin";
 import type { RequiredMapObject, Wiki } from "@plugin/types";
 import { clamp } from "@plugin/util";
 import { ControlContainer } from "./control/container";
+import { SetConfigCallback } from "./control/subControl";
 import { ImageLoader } from "./imageLoader";
 
 export interface MapManagerOptions {
 	osmMode?: boolean;
+	setConfig?: SetConfigCallback;
 }
 
 export class MapManager {
@@ -46,7 +48,7 @@ export class MapManager {
 		// without cloning. Image mode keeps it off.
 		this._markerLayer = layerGroup();
 		this._leafletMap = map(this.mapEl, {
-			crs: CRS.EPSG3857,
+			crs: options.osmMode ? CRS.EPSG3857 : CRS.Simple,
 			zoomSnap: C.map.default.zoomSnap,
 			worldCopyJump: !!options.osmMode,
 			layers: [this._markerLayer],
@@ -54,9 +56,10 @@ export class MapManager {
 
 		if (
 			plugin.settingsManager.settings.enableMeasureTool ||
-			plugin.settingsManager.settings.enableCopyTool
+			plugin.settingsManager.settings.enableCopyTool ||
+			options.setConfig
 		) {
-			this.controls = new ControlContainer(plugin.settingsManager.settings);
+			this.controls = new ControlContainer(plugin.settingsManager.settings, options.setConfig);
 			this.controls.addTo(this._leafletMap);
 		}
 

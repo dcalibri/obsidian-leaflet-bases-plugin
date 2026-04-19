@@ -8,6 +8,12 @@ import { SchemaValidator } from "@plugin/validation/schemaValidators";
 import { MapManager } from "./map";
 import { MarkerManager } from "./marker";
 
+function parseZoom(value: unknown, min: number, max: number): number | undefined {
+	const num = typeof value === "string" ? parseFloat(value) : typeof value === "number" ? value : NaN;
+	if (!isFinite(num) || isNaN(num)) return undefined;
+	return clamp(num, min, max);
+}
+
 export const LeafletMapViewRegistrationBuilder: ViewRegistrationBuilder = (
 	plugin: BasesLeafletViewPlugin,
 ) => [
@@ -34,7 +40,10 @@ class LeafletMapView extends BasesView {
 		const containerEl = parentEl.createDiv("bases-leaflet-map-container");
 
 		// Always init as OSM-capable — CRS cannot change after map init
-		this.mapManager = new MapManager(plugin, containerEl, { osmMode: true });
+		this.mapManager = new MapManager(plugin, containerEl, {
+			osmMode: true,
+			setConfig: (key, value) => this.config.set(key, value),
+		});
 		this.markerManager = new MarkerManager(
 			this.app,
 			this.mapManager.leafletMap,
@@ -80,6 +89,14 @@ class LeafletMapView extends BasesView {
 		// If view options is used we always get a string instead of number, so we fix that
 		if (typeof settings.scale === "string") settings.scale = parseFloat(settings.scale);
 
+		// Zoom fields are exposed as text inputs so we always parse + clamp them here.
+		const zoomRange = C.view.config.zoom.base;
+		const deltaRange = C.view.config.zoom.delta;
+		settings.minZoom = parseZoom(settings.minZoom, zoomRange.min, zoomRange.max);
+		settings.maxZoom = parseZoom(settings.maxZoom, zoomRange.min, zoomRange.max);
+		settings.defaultZoom = parseZoom(settings.defaultZoom, zoomRange.min, zoomRange.max);
+		settings.zoomDelta = parseZoom(settings.zoomDelta, deltaRange.min, deltaRange.max);
+
 		if (!SchemaValidator.map(settings)) return;
 
 		const minZoom = settings.minZoom ?? C.map.default.minZoom;
@@ -107,11 +124,10 @@ class LeafletMapView extends BasesView {
 		const isOsm = () => !!config.get(C.view.obsidianIdentifiers.osmMode);
 		return [
 			{
-				displayName: t("view.options.image"),
-				type: "file",
-				key: C.view.obsidianIdentifiers.image,
-				filter: (file) => (C.map.imageTypes as readonly string[]).includes(file.extension),
-				shouldHide: isOsm,
+				displayName: t("view.options.mapname.title"),
+				type: "text",
+				key: C.view.obsidianIdentifiers.mapName,
+				placeholder: t("view.options.mapname.placeholder"),
 			},
 			{
 				displayName: t("view.options.height"),
@@ -121,10 +137,31 @@ class LeafletMapView extends BasesView {
 				...C.view.config.height,
 			},
 			{
-				displayName: t("view.options.mapname.title"),
+				displayName: t("view.options.osm.mode.title"),
+				type: "toggle",
+				key: C.view.obsidianIdentifiers.osmMode,
+				default: false,
+			},
+			{
+				displayName: t("view.options.image"),
+				type: "file",
+				key: C.view.obsidianIdentifiers.image,
+				filter: (file) => (C.map.imageTypes as readonly string[]).includes(file.extension),
+				shouldHide: isOsm,
+			},
+			{
+				displayName: t("view.options.osm.tileUrl.title"),
 				type: "text",
-				key: C.view.obsidianIdentifiers.mapName,
-				placeholder: t("view.options.mapname.placeholder"),
+				key: C.view.obsidianIdentifiers.osmTileUrl,
+				placeholder: t("view.options.osm.tileUrl.placeholder"),
+				shouldHide: () => !isOsm(),
+			},
+			{
+				displayName: t("view.options.osm.startCoordinate.title"),
+				type: "text",
+				key: C.view.obsidianIdentifiers.startCoordinate,
+				placeholder: "0.00000, 0.00000",
+				shouldHide: () => !isOsm(),
 			},
 			{
 				displayName: t("view.options.zoom.header"),
@@ -132,31 +169,31 @@ class LeafletMapView extends BasesView {
 				items: [
 					{
 						displayName: t("view.options.zoom.default"),
-						type: "slider",
+						type: "text",
 						key: C.view.obsidianIdentifiers.defaultZoom,
-						default: C.map.default.minZoom,
-						...C.view.config.zoom.base,
+						default: C.map.default.minZoom.toString(),
+						placeholder: `${C.view.config.zoom.base.min} to ${C.view.config.zoom.base.max}`,
 					},
 					{
 						displayName: t("view.options.zoom.min"),
-						type: "slider",
+						type: "text",
 						key: C.view.obsidianIdentifiers.minZoom,
-						default: C.map.default.minZoom,
-						...C.view.config.zoom.base,
+						default: C.map.default.minZoom.toString(),
+						placeholder: `${C.view.config.zoom.base.min} to ${C.view.config.zoom.base.max}`,
 					},
 					{
 						displayName: t("view.options.zoom.max"),
-						type: "slider",
+						type: "text",
 						key: C.view.obsidianIdentifiers.maxZoom,
-						default: C.map.default.maxZoom,
-						...C.view.config.zoom.base,
+						default: C.map.default.maxZoom.toString(),
+						placeholder: `${C.view.config.zoom.base.min} to ${C.view.config.zoom.base.max}`,
 					},
 					{
 						displayName: t("view.options.zoom.delta"),
-						type: "slider",
+						type: "text",
 						key: C.view.obsidianIdentifiers.zoomDelta,
-						default: C.map.default.zoomDelta,
-						...C.view.config.zoom.delta,
+						default: C.map.default.zoomDelta.toString(),
+						placeholder: `${C.view.config.zoom.delta.min} to ${C.view.config.zoom.delta.max}`,
 					},
 				],
 			},
@@ -175,32 +212,6 @@ class LeafletMapView extends BasesView {
 						type: "text",
 						key: C.view.obsidianIdentifiers.unit,
 						placeholder: t("view.options.measure.unit.placeholder"),
-					},
-				],
-			},
-			{
-				displayName: t("view.options.osm.header"),
-				type: "group",
-				items: [
-					{
-						displayName: t("view.options.osm.mode.title"),
-						type: "toggle",
-						key: C.view.obsidianIdentifiers.osmMode,
-						default: false,
-					},
-					{
-						displayName: t("view.options.osm.tileUrl.title"),
-						type: "text",
-						key: C.view.obsidianIdentifiers.osmTileUrl,
-						placeholder: t("view.options.osm.tileUrl.placeholder"),
-						shouldHide: () => !isOsm(),
-					},
-					{
-						displayName: t("view.options.osm.startCoordinate.title"),
-						type: "text",
-						key: C.view.obsidianIdentifiers.startCoordinate,
-						placeholder: "0.00000, 0.00000",
-						shouldHide: () => !isOsm(),
 					},
 				],
 			},

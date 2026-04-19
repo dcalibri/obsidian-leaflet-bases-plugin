@@ -17,6 +17,7 @@ export const Constants = {
 			copy: "pin",
 			measure: "ruler",
 			pan: "mouse-pointer-2",
+			setStartView: "save",
 		},
 		imageTypes: ["avif", "bmp", "gif", "jpeg", "jpg", "png", "svg", "webp"],
 	},

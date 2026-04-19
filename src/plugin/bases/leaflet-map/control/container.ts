@@ -6,15 +6,19 @@ import {
 	CopyControl,
 	MeasureControl,
 	PanControl,
+	SetStartViewControl,
 } from "./sub";
-import { SubControl } from "./subControl";
+import { SetConfigCallback, SubControl } from "./subControl";
 
 export class ControlContainer extends Control {
 	// Do not remove individual elements, each element has a ref to it's own index
 	private controls: SubControl[] = [];
 	private activeIndex: number = 0;
 
-	constructor(private pluginSettings: BasesLeafletViewSettings) {
+	constructor(
+		private pluginSettings: BasesLeafletViewSettings,
+		private setConfig?: SetConfigCallback,
+	) {
 		super({ position: "topleft" });
 	}
 
@@ -26,6 +30,7 @@ export class ControlContainer extends Control {
 			this.registerSubControl(CaptureViewControl, map);
 			this.registerSubControl(CaptureZoomControl, map);
 		}
+		if (this.setConfig) this.registerSubControl(SetStartViewControl, map);
 
 		const containerEl = DomUtil.create("div", "leaflet-bar leaflet-control");
 
@@ -58,7 +63,12 @@ export class ControlContainer extends Control {
 			this.controls.at(controlIndex)?.setSelected(true);
 			this.activeIndex = controlIndex;
 		};
-		const options = { index: this.controls.length, map, onSelectCallback };
+		const options = {
+			index: this.controls.length,
+			map,
+			onSelectCallback,
+			setConfig: this.setConfig,
+		};
 		this.controls.push(new control(options));
 	}
 }

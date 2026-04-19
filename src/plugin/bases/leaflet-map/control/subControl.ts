@@ -2,10 +2,13 @@ import { DomEvent, DomUtil, LeafletMouseEvent, Map } from "leaflet";
 import { Constants as C } from "@plugin/constants";
 import { RequiredMapObject } from "@plugin/types";
 
+export type SetConfigCallback = (key: string, value: unknown) => void;
+
 interface SubControlOptions {
 	index: number;
 	map: Map;
 	onSelectCallback: (index: number) => void;
+	setConfig?: SetConfigCallback;
 }
 
 export class SubControl {
@@ -13,6 +16,7 @@ export class SubControl {
 	readonly map: Map;
 
 	private onSelectCallback: (index: number) => void = () => {};
+	protected setConfig: SetConfigCallback | undefined;
 	protected button: HTMLButtonElement | undefined;
 	protected options: RequiredMapObject = {
 		...C.map.default,
@@ -29,6 +33,7 @@ export class SubControl {
 		this.index = options.index;
 		this.map = options.map;
 		this.onSelectCallback = options.onSelectCallback;
+		this.setConfig = options.setConfig;
 	}
 
 	setSelected(isSelected: boolean): void {
